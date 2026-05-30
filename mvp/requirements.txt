@@ -1,0 +1,4 @@
+smolagents>=1.0
+litellm>=1.50
+snakemake>=8.0
+pandas>=2.0
