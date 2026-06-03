@@ -25,6 +25,38 @@ flow framing from the earlier documents.
 > almost every cost, latency, and capacity question is an inference
 > question.**
 
+### 1.1 Serving vs. inference
+
+Two words that get used interchangeably but name different things:
+
+> **Inference** is the *act* — one forward pass, tokens in → tokens out
+> (§3). **Serving** is the *infrastructure* that takes the stored model
+> (the `model.safetensors` folder from §2.1) and makes it callable as a
+> service, so many clients can run inference against it concurrently and
+> reliably.
+
+If inference is "the engine firing," serving is "the engine mounted in a
+car with an ignition, a throttle, and a fuel system." On top of the raw
+forward pass, a serving layer:
+
+- **Loads the weights onto accelerators** and keeps them resident in
+  GPU/TPU memory (re-loading 140 GB per request would be fatal).
+- **Exposes an API endpoint** — usually HTTP/gRPC, very often an
+  *OpenAI-compatible* `/v1/chat/completions` interface so clients are
+  portable across backends.
+- **Batches requests** — combines many users' tokens into one forward pass
+  to keep the GPU busy (continuous / in-flight batching is the big
+  throughput win).
+- **Manages the KV cache** (§4.3) across requests — which is what makes
+  prompt caching (§7.1) possible.
+- **Schedules, queues, rate-limits, autoscales, and emits metrics**
+  (tokens/sec, TTFT, utilisation).
+
+The common serving engines: **vLLM, TGI, SGLang, TensorRT-LLM, Triton**
+for self-hosting; **Ollama / llama.cpp** for local (these reappear in §6).
+When you call the Claude or OpenAI API you're hitting *their* serving
+layer — you never touch the weights, just the endpoint.
+
 ---
 
 ## 2. What inference is — and what it isn't
@@ -39,6 +71,58 @@ flow framing from the earlier documents.
 A useful slogan: **training writes the brain, inference reads it.** When
 you call the Claude API, hit a chatbot, or run an agent step, you are
 doing inference. The weights are not changing.
+
+**In-context learning is the simplest, most common use of inference.** A
+single call with instructions or examples in the prompt — no loop, no tools,
+no weight updates — is the **LLM-as-a-function** baseline: the workhorse of
+LLM-in-data-science (classification, extraction, summarization, entity
+matching, synthetic labels). It is *not* agentic; it is one forward pass.
+See [`02_key_concepts.md`](02_key_concepts.md) §2.1 for the names this goes
+by and the tasks it serves, and [`01_agentic_data_flows.md`](01_agentic_data_flows.md)
+§4 for where it sits on the autonomy spectrum.
+
+### 2.1 How trained models are stored on disk
+
+A natural question once you separate *training* from *inference*: **what
+is the artefact that training produces and inference loads?** The key
+point for the presentation:
+
+> **The storage format does *not* distinguish a pre-trained model from a
+> post-trained one.** Both are just neural-network weights plus config and
+> tokeniser. Post-training (SFT, RLHF/DPO) changes the *values* of the
+> weights, not the container. A checkpoint is a checkpoint; the difference
+> is provenance, not format.
+
+A typical checkpoint (e.g. a Hugging Face model repo) is a folder:
+
+| File | Holds |
+|---|---|
+| `model.safetensors` (or sharded `model-00001-of-0000N.safetensors` + an `…index.json`) | the weights (tensors) |
+| `config.json` | architecture + hyperparameters (layers, hidden size, vocab size) |
+| `tokenizer.json` / `tokenizer_config.json` / vocab files | how text ↔ token IDs |
+| `generation_config.json` | default decoding params (temperature, top-p) |
+
+The **weight container formats** you'll encounter:
+
+| Format | Ecosystem / use |
+|---|---|
+| **safetensors** | The de facto standard. Raw tensors + small JSON header; no arbitrary-code execution (unlike pickle), fast zero-copy/mmap loading. |
+| **PyTorch `.pt` / `.pth` / `.bin`** | Older default, pickle-based — the security risk safetensors was designed to fix. |
+| **GGUF** | llama.cpp / local / edge. One self-contained file bundling weights + metadata + tokeniser; built for CPU inference and quantization (e.g. `Q4_K_M`). Successor to GGML. |
+| **ONNX** | Cross-framework interchange. |
+| **TF SavedModel / `.h5`** | TensorFlow / Keras. |
+
+Orthogonal to the format is **precision / dtype** — fp32, fp16, bf16, or
+quantized (int8, int4; AWQ, GPTQ, GGUF Q-variants). This is what makes one
+copy of the *same* model 140 GB and another 4 GB (see §7.3).
+
+**The one place post-training leaves a distinctive artefact:**
+parameter-efficient fine-tuning (**LoRA / PEFT**) doesn't rewrite the base
+weights — it ships tiny separate **adapters** (`adapter_model.safetensors`
++ `adapter_config.json`) applied *on top of* the frozen base model at load
+time. So "a post-trained model" is either a full new weight set (same
+format as the base) **or** a small adapter you stack on the pre-trained
+one.
 
 ---
 
@@ -177,6 +261,23 @@ For a university IT environment, the realistic options are usually
 **frontier API + hosted open-weight inference for most workloads, with
 self-hosted for sensitive data**. Pure on-device is mostly for
 prototyping and developer ergonomics.
+
+### 6.1 Serving location ≠ harness location
+
+This table is about where the *model is served* — not where the **harness**
+(the agent's code; [`02_key_concepts.md`](02_key_concepts.md) §4) runs. The
+two are **decoupled.** The harness runs wherever you run your code — most
+often a laptop or your own server — and makes inference calls *out* to the
+serving endpoint, which is usually a cloud API. So the everyday picture is a
+**local (or on-prem) harness calling a remote serving endpoint.** Only in
+managed runtimes (Anthropic Managed Agents, OpenAI Assistants, Bedrock
+Agents) and consumer products like ChatGPT is the harness *also* hosted by
+the vendor.
+
+This is the lever for **data sovereignty**: keep the harness — and therefore
+the sensitive data, tool credentials, and audit logs it touches — inside your
+own environment, while still calling a frontier model's serving endpoint in
+the cloud. The data stays local even when the model is remote.
 
 ---
 
