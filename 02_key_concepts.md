@@ -96,12 +96,25 @@ harness has to provide:
 
 | Component | What it does |
 |---|---|
-| **Orchestration & tool use** | Drives the perceive–plan–act loop; routes tool calls; handles connectivity, rate limits, sandboxing |
-| **State & persistence** | Stores execution context, checkpoints, intermediate outputs; lets a run resume after failure |
-| **Memory** | Working memory for the current turn; long-term episodic / entity stores (often vector-indexed) |
-| **Security & governance** | Identity propagation, permission scoping, audit logs — *what the agent is allowed to do and on whose behalf* |
-| **Observability** | Traces of prompts, tool calls, reasoning steps, and outcomes |
-| **Evals** | Out-of-band tests against success criteria; needed to know when the system is safe to deploy or has regressed |
+| **Orchestration & tool use** | The engine that *runs the loop* — call the model, read its decision, dispatch the chosen tool, feed the result back, decide whether to continue or stop. Bridges the model's *text* ("call `run_sql` with these args") to *actual execution*, and enforces termination (max iterations, goal-met checks) so it can't loop forever. Owns the operational plumbing of calling tools: connectivity, retries, rate limits, timeouts, and sandboxing of model-generated code. |
+| **State & persistence** | The execution bookkeeping of a *single run*, saved durably: where in the plan we are, which steps are done, intermediate outputs, and **checkpoints** so a long run can **resume after a crash** instead of restarting from zero. *Mechanical*, not semantic. |
+| **Memory** | What the agent *knows over time*. **Working memory** = the context curated for the current turn (bounded by the context window). **Long-term memory** = facts kept across runs — **episodic** ("what happened before") and **semantic / entity** ("this customer is EU-resident"), usually backed by a vector store. *Memory ≠ context window:* the window is the scratchpad; memory is the store the harness pages in and out of it. |
+| **Security & governance** | *What the agent is allowed to do, on whose behalf.* **Identity propagation** (the agent acts *as* a scoped identity, not a god account), **permission scoping** (least privilege — read `staging`, not `prod`), and **audit logs** (immutable record of who did what, when). Needed precisely because an agent picks its actions *at runtime*, so you can't pre-review them — you constrain and record instead. Home of the **guardrails** in `03`. |
+| **Observability** | The **trace** — an inspectable timeline of what the agent *actually did*: the prompt sent, the model's reasoning/plan, each tool call (args + result), tokens and latency per call, and the outcome. How you debug a system whose control flow you didn't write. Tools: LangSmith, Langfuse, Arize Phoenix, OpenTelemetry. |
+| **Evals** | Out-of-band tests that *score* the agent against success criteria — the agent's version of a test suite + CI. You can't `assertEqual` a non-deterministic system, so evals use a **dataset** of tasks + **graders** (deterministic checks, LLM-as-judge, human review) + **metrics** (success rate, schema-validity, tokens/task, regressions). How you know a prompt change or model upgrade made things *better*, not secretly worse — and the basis for deciding a system is safe to deploy. |
+
+Three useful framings sit on top of this list:
+
+- **Grouped by purpose:** orchestration makes the agent *act*; state makes
+  runs *durable*; memory makes it *informed*; governance makes it *safe*;
+  observability is *for the engineer*; evals are *for the ship decision*.
+- **Contrast pairs that are easy to confuse:** orchestration vs. state (*run
+  the loop* vs. *survive a crash*); memory vs. state (*semantic facts* vs.
+  *mechanical checkpoint*); governance vs. observability (*audit "allowed?"*
+  vs. *trace "what happened?"*).
+- **Mapped to the MVP:** `validate.py` is the **evals** component; the
+  `smolagents` loop is **orchestration**; `03`'s guardrails live under
+  **security & governance**.
 
 The deliberate point of the harness framing is to make clear that **the LLM
 is the smallest part of an agent system.** Most engineering effort goes into

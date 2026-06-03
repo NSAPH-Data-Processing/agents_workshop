@@ -26,6 +26,9 @@ Where is the line between pretraining, post-training, harnesses and scaffolding?
 ### Step 5: traditional tools vs tools for agents
 Agents can use traditional tools, like existing workflow languages, existing python packages, existing cli commands. How does traditional config, naming conventions, schemas, folder structure, workflow languages, packages, etc come into play in Agentic Workflows? Add into 05_traditional_tools.md
 
+### Step 5.1: Zero-shot and prompt engineering
+Create a 05.1_zero-shot_prompts.md file explaining data science tasks that perform LLM API calls but are not agents.
+
 ### Step 6: Building by reusing open components
 Describe open components for agents and compare with commercial ones. Answer where does smolagents fall? where does Pydantic AI fall? Say I wanted to build an open data flow, which open source components do I need to pipe? Add to 06_open_data_flows.md
 

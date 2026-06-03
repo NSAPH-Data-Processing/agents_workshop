@@ -77,9 +77,9 @@ single call with instructions or examples in the prompt — no loop, no tools,
 no weight updates — is the **LLM-as-a-function** baseline: the workhorse of
 LLM-in-data-science (classification, extraction, summarization, entity
 matching, synthetic labels). It is *not* agentic; it is one forward pass.
-See [`02_key_concepts.md`](02_key_concepts.md) §2.1 for the names this goes
-by and the tasks it serves, and [`01_agentic_data_flows.md`](01_agentic_data_flows.md)
-§4 for where it sits on the autonomy spectrum.
+See [`05.1_zero-shot_prompts.md`](05.1_zero-shot_prompts.md) for the names
+this goes by, the data science tasks it serves, and where it sits on the
+autonomy spectrum.
 
 ### 2.1 How trained models are stored on disk
 
