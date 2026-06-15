@@ -11,7 +11,7 @@ point, write a `Snakefile` that produces all reachable downstream
 products and prove it with `snakemake --dry-run`.**
 
 The code lives in [`mvp/`](mvp/); throughout this document, code-file
-names like `plan.py`, `tools.py`, etc. refer to files under that
+names like `dag.py`, `tools.py`, etc. refer to files under that
 directory. The full homework spec is in
 [`ref/agents_homework.pdf`](ref/agents_homework.pdf).
 
@@ -24,12 +24,12 @@ directory. The full homework spec is in
        │                                                          │
    CLI │   --entry_point county_daily                             │
        │                                                          │
-       │   1. compute_plan(entry_point)   ──── pure Python ───▶   │   plan.py
+       │   1. compute_dag(entry_point)    ──── pure Python ───▶   │   dag.py
        │      → expected_outputs, edges          (DETERMINISTIC)  │
        │                                                          │
        │   2. seed data/{entry_point}.csv if missing              │   data/
        │                                                          │
-       │   3. build_task_prompt(plan)     ──── string ────────▶   │   prompts.py
+       │   3. build_task_prompt(dag)      ──── string ────────▶   │   prompts.py
        │                                                          │
        │   4. CodeAgent(tools=[write_snakefile, validate],        │   smolagents
        │                model=LiteLLM(claude-haiku-4-5))          │   (harness)
@@ -49,14 +49,14 @@ directory. The full homework spec is in
 The full agent loop is what we called an *agentic data flow* in
 [`01_agentic_data_flows.md`](01_agentic_data_flows.md) — specifically
 reading #2 ("agents that drive data flows"): the LLM decides the shape of
-the workflow, the planner constrains *what* it must produce, and a real
-data tool (Snakemake) ratifies the result.
+the workflow, the precomputed DAG constrains *what* it must produce, and a
+real data tool (Snakemake) ratifies the result.
 
 ---
 
 ## 2. File-by-file
 
-### `plan.py` — the by-construction guardrail
+### `dag.py` — predetermined scaffold (guardrail by construction)
 
 A ~80-line pure-Python module that, given an entry point, computes:
 
@@ -65,11 +65,14 @@ A ~80-line pure-Python module that, given an entry point, computes:
 - a single canonical interpretation of the two homework constraints
   (monotonic; temporal-before-spatial).
 
-This is the **by-construction guardrail** from
-[`03_guardrails_tools.md`](03_guardrails_tools.md) §3.4. The agent
-never gets to disagree with the planner about *what* the right outputs
-are — the planner is the spec, and the agent's only job is to translate
-that spec into valid Snakemake syntax.
+It is computed **once, with no planning loop**, and handed to the model —
+so it is **scaffold**, and as a constraint it is the **guardrail by
+construction** from [`03_guardrails_tools.md`](03_guardrails_tools.md)
+§3.4. The agent never gets to disagree with the DAG about *what* the right
+outputs are — the DAG is the spec, and the agent's only job is to translate
+it into valid Snakemake syntax. (The word "plan" is reserved for the
+agent's *action plan* — read DAG → write Snakefile → validate — which is
+why this module is `dag.py`, not `plan.py`.)
 
 Why pure Python and not part of the LLM's reasoning? Because this is the
 kind of constraint a deterministic function expresses perfectly and an
@@ -82,7 +85,7 @@ well-organised."*
 Verify it independently:
 
 ```bash
-.venv/bin/python plan.py
+.venv/bin/python dag.py
 ```
 
 This prints the expected DAG for every one of the six entry points.
@@ -96,7 +99,7 @@ The task prompt the agent reads on its first turn. This is the
 It contains:
 
 - the entry-point input path (a contract the agent can rely on),
-- the **exact** list of expected outputs (the planner's verdict),
+- the **exact** list of expected outputs (the DAG's verdict),
 - the three scripts available, with their argument signatures,
 - the two hard constraints,
 - a small Snakefile skeleton example,
@@ -119,7 +122,7 @@ touch:
 | Tool | Signature | Effect |
 |---|---|---|
 | `write_snakefile` | `(content: str) -> str` | Overwrites `./Snakefile` with `content`. Returns a short confirmation. |
-| `validate` | `() -> str` | Runs `snakemake --cores 1 --dry-run`, parses its planned outputs, compares to the planner's expected set. Returns a string starting with `OK.` or `FAIL.` plus diagnostic. |
+| `validate` | `() -> str` | Runs `snakemake --cores 1 --dry-run`, parses its planned outputs, compares to the DAG's expected set. Returns a string starting with `OK.` or `FAIL.` plus diagnostic. |
 
 A narrow tool inventory is itself a guardrail
 ([`03_guardrails_tools.md`](03_guardrails_tools.md) §2.3): the
@@ -168,7 +171,7 @@ The main script. Does five things, in order:
 
 1. **Parses CLI.** `--entry_point` is mandatory; `--model` defaults to
    `anthropic/claude-haiku-4-5` (overridable via env `MVP_MODEL`).
-2. **Computes the plan.** Calls `plan.compute_plan(entry_point)` and
+2. **Computes the DAG.** Calls `dag.compute_dag(entry_point)` and
    prints what it found so the demo audience can see the deterministic
    piece.
 3. **Seeds the entry input.** If `data/{entry_point}.csv` doesn't exist,
@@ -207,7 +210,7 @@ hallucinate a different snakemake CLI.
 | `CodeAgent` from smolagents | `02 §3–4` (agent + harness), `06 §3.1` (where smolagents falls) |
 | `prompts.py` | `02 §5` (scaffold), `05 §4` (agent-facing docs as scaffold) |
 | `tools.py` (two `@tool`s) | `03 §2` (tools), `02 §6` (skills — *not used here*, deliberately) |
-| `plan.py` (deterministic planner) | `03 §3.4` (by-construction guardrail), `05 §3.5` (declarative workflow languages as guardrails) |
+| `dag.py` (predetermined DAG, scaffold) | `03 §3.4` (by-construction guardrail), `05 §3.5` (declarative workflow languages as guardrails) |
 | `validate.py` (dry-run + parse) | `03 §3.1` (output / behavioural guardrail), `03 §3.4` (by-enforcement guardrail) |
 | `scripts/` (pandas CLIs with `--input`/`--output`) | `05 §3` (traditional tools: schemas, naming, CLI conventions) |
 | `requirements.txt` (pinned versions) | `05 §3.7` (reproducibility as guardrail) |
@@ -258,7 +261,7 @@ What the audience should see, on a typical `county_daily` run:
 [harness] Snakefile written to .mvp/Snakefile
 ```
 
-Most entry points converge in 1–2 iterations because the planner gives
+Most entry points converge in 1–2 iterations because the DAG gives
 the agent the answer key for *what* to produce. The agent is doing real
 LLM work — choosing which script connects which pair of products,
 writing valid Snakemake syntax — but inside a tight, well-defined sandbox.
@@ -274,8 +277,8 @@ calling an LLM. All shell snippets below assume you are inside the
 ```bash
 cd mvp
 
-# 1. The planner
-.venv/bin/python plan.py
+# 1. The DAG
+.venv/bin/python dag.py
 
 # 2. The dry-run validator, against a hand-written Snakefile
 echo 'rule all:
@@ -328,7 +331,7 @@ concept introduced in the earlier documents:
 - **Open components** (`06`): every piece in the stack is open source
   (smolagents, LiteLLM, Snakemake, pandas); only the model is hosted.
 - **Inference** (`07`): the static parts of the prompt (constraints,
-  script docs, Snakefile example) are cacheable; the planner output is
+  script docs, Snakefile example) are cacheable; the DAG output is
   not. A real deployment would lift this into a cached prefix.
 
 > Build the cheap deterministic guardrails first (planner, Snakemake

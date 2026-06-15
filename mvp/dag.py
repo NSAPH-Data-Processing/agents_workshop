@@ -1,9 +1,22 @@
-"""Deterministic planner for the six-product aggregation lattice.
+"""Predetermined spec — the expected aggregation DAG — for the six-product
+lattice. This is scaffold, NOT the agent's action plan.
 
-This is the by-construction guardrail (see ../03_guardrails_tools.md §3.4):
-the set of products and edges reachable from any entry point is computed
-in pure Python, so the agent literally cannot disagree about what the
-Snakefile is supposed to produce.
+(Naming: the agent's *action plan* is read-DAG -> write-Snakefile -> validate,
+and lives in the harness. This module is just the fixed DAG it reads, so it is
+`dag.py`, not `plan.py`.)
+
+
+The set of products and edges reachable from any entry point is computed
+once, deterministically, in pure Python. There is NO planning loop: the
+agent never *decides* what to produce, only *how* to wire it. Because the
+result is fixed, model-facing setup (handed to the agent via prompts.py),
+this is part of the scaffold; as a constraint it is a guardrail *by
+construction* (see ../03_guardrails_tools.md §3.4).
+
+Contrast validate.py, which runs every iteration of the *validation loop*
+(write -> check -> rewrite): that is the harness, a guardrail *by
+enforcement*. The expected set computed here is the static reference that
+loop checks against.
 
 Lattice:
             daily           monthly         yearly
@@ -36,7 +49,7 @@ class Edge:
 
 
 @dataclass(frozen=True)
-class Plan:
+class Dag:
     entry_point: str
     products: list[str]
     edges: list[Edge]
@@ -60,7 +73,7 @@ def _join(spatial: str, temporal: str) -> str:
     return f"{spatial}_{temporal}"
 
 
-def compute_plan(entry_point: str) -> Plan:
+def compute_dag(entry_point: str) -> Dag:
     if entry_point not in PRODUCTS:
         raise ValueError(
             f"Unknown entry_point {entry_point!r}; must be one of {PRODUCTS}"
@@ -93,18 +106,18 @@ def compute_plan(entry_point: str) -> Plan:
             edges.append(Edge(source_at_e_spatial, tgt, script))
             products.append(tgt)
 
-    return Plan(entry_point=entry_point, products=products, edges=edges)
+    return Dag(entry_point=entry_point, products=products, edges=edges)
 
 
 def expected_output_set(entry_point: str) -> set[str]:
-    return set(compute_plan(entry_point).expected_outputs)
+    return set(compute_dag(entry_point).expected_outputs)
 
 
 if __name__ == "__main__":
     # Quick smoke print for all six entry points.
     for ep in PRODUCTS:
-        plan = compute_plan(ep)
+        dag = compute_dag(ep)
         print(f"\n=== entry_point={ep} ===")
-        print(f"expected outputs: {plan.expected_outputs}")
-        for e in plan.edges:
+        print(f"expected outputs: {dag.expected_outputs}")
+        for e in dag.edges:
             print(f"  {e.source} --[{e.script}]--> {e.target}")

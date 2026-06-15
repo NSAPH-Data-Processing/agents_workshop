@@ -41,7 +41,7 @@ python agent.py --entry_point {county_daily | county_monthly | county_yearly
 The set of products reachable from any entry point — and the edges that
 connect them — is fully determined by two constraints (monotonic
 aggregation; temporal before spatial). That is a deterministic
-function, so it is computed in pure Python (`plan.py`) and the agent is
+function, so it is computed in pure Python (`dag.py`) and the agent is
 told only *what* to produce, not *how*. The LLM's job is to translate
 that spec into a valid Snakefile that wires the three provided scripts
 together correctly. A `validate()` tool runs `snakemake --cores 1
@@ -49,19 +49,23 @@ together correctly. A `validate()` tool runs `snakemake --cores 1
 DAG matches the expected outputs. The agent loops until `validate()`
 returns `OK.` or `max_steps` is reached.
 
-This split — deterministic planner + LLM-driven Snakefile authoring +
+This split — predetermined **DAG** + LLM-driven Snakefile authoring +
 dry-run validation loop — is the same pattern documented in
-[`../03_guardrails_tools.md`](../03_guardrails_tools.md) §3.4: the planner
-is a guardrail *by construction*, the dry-run validator is a guardrail
-*by enforcement*, and the agent operates in the bounded space they
-define.
+[`../03_guardrails_tools.md`](../03_guardrails_tools.md) §3.4, and the two
+guardrail kinds fall on either side of the loop: the DAG (`dag.py`) is
+predetermined **scaffold** (a guardrail *by construction* — there is no
+planning loop), the dry-run validator is **harness** (a guardrail *by
+enforcement* — the validation loop), and the agent operates in the bounded
+space they define. (The agent's *action plan* — read DAG, write Snakefile,
+validate — lives in the harness; that is why the spec module is `dag.py`,
+not `plan.py`.)
 
 ## Files
 
 | File | Role |
 |---|---|
-| `agent.py` | Main entry point. Computes the plan, seeds a placeholder input CSV if needed, wires up the smolagents `CodeAgent`, runs the loop. |
-| `plan.py` | Deterministic planner for the six-product lattice. The by-construction guardrail. |
+| `agent.py` | Main entry point. Computes the DAG, seeds a placeholder input CSV if needed, wires up the smolagents `CodeAgent`, runs the loop. |
+| `dag.py` | Deterministic spec — the expected aggregation DAG — for the six-product lattice, computed once (no planning loop). Scaffold — a guardrail *by construction*. |
 | `prompts.py` | Builds the task prompt the agent reads. The scaffold layer. |
 | `tools.py` | Two `@tool`-decorated functions: `write_snakefile` and `validate`. The agent's action surface. |
 | `validate.py` | Runs `snakemake --dry-run`, parses its output, compares with expected outputs. |

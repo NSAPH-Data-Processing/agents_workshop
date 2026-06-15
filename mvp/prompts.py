@@ -13,7 +13,7 @@ products. That edge inference is the LLM's job. We do tell it:
 """
 from __future__ import annotations
 
-from plan import Plan
+from dag import Dag
 
 SCRIPT_DOCS = """\
 Three aggregation scripts are available in scripts/ — and ONLY these.
@@ -89,8 +89,8 @@ Loop pattern:
      you cannot fix the error; report what you found."""
 
 
-def build_task_prompt(plan: Plan) -> str:
-    expected_listing = "\n".join(f"  - {p}" for p in plan.expected_outputs)
+def build_task_prompt(dag: Dag) -> str:
+    expected_listing = "\n".join(f"  - {p}" for p in dag.expected_outputs)
     return f"""\
 You are configuring a Snakemake workflow.
 
@@ -98,7 +98,7 @@ ENTRY POINT
 -----------
 The user has placed a single input CSV at:
 
-    {plan.entry_input}
+    {dag.entry_input}
 
 You may assume this file exists and is valid input.
 

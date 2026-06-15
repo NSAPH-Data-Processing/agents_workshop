@@ -15,7 +15,7 @@ from pathlib import Path
 
 from smolagents import tool
 
-from plan import expected_output_set
+from dag import expected_output_set
 from validate import compare, run_dry_run
 
 ROOT = Path(__file__).resolve().parent

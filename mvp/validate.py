@@ -1,5 +1,5 @@
 """Run `snakemake --cores 1 --dry-run` and compare its planned outputs
-against the expected set computed by plan.compute_plan.
+against the expected set computed by dag.compute_dag.
 
 The agent uses this to decide whether to stop or keep iterating.
 """

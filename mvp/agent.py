@@ -15,7 +15,7 @@ import pandas as pd
 from smolagents import CodeAgent, LiteLLMModel
 
 import tools
-from plan import PRODUCTS, compute_plan
+from dag import PRODUCTS, compute_dag
 from prompts import build_task_prompt
 
 ROOT = Path(__file__).resolve().parent
@@ -81,26 +81,26 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    plan = compute_plan(args.entry_point)
-    print(f"[harness] entry_point        = {plan.entry_point}")
-    print(f"[harness] expected outputs   = {plan.expected_outputs}")
+    dag = compute_dag(args.entry_point)
+    print(f"[harness] entry_point        = {dag.entry_point}")
+    print(f"[harness] expected outputs   = {dag.expected_outputs}")
     print(f"[harness] expected edges     :")
-    for e in plan.edges:
+    for e in dag.edges:
         print(f"[harness]   {e.source} --[{e.script}]--> {e.target}")
 
     # Short-circuit: nothing to produce.
-    if not plan.expected_outputs:
+    if not dag.expected_outputs:
         print(
-            f"[harness] {plan.entry_point} is at the top of the lattice; "
+            f"[harness] {dag.entry_point} is at the top of the lattice; "
             "no downstream products are reachable. Nothing for the agent to do."
         )
         return 0
 
-    seeded = _seed_entry_input(plan.entry_point)
+    seeded = _seed_entry_input(dag.entry_point)
     print(f"[harness] seeded entry input = {seeded}")
 
-    tools.set_entry_point(plan.entry_point)
-    task = build_task_prompt(plan)
+    tools.set_entry_point(dag.entry_point)
+    task = build_task_prompt(dag)
 
     model = LiteLLMModel(model_id=args.model)
     agent = CodeAgent(
