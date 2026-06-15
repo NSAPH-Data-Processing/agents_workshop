@@ -9,7 +9,7 @@ If a python package is required at any point, create an environment specific for
 ## Project Overview
 I need to prepare a presentation on Agentic Data Flows.
 
-We will work on it step by step
+We will work on it step by step. 
 
 ### Step 1: High level understanding of the term agentic data flows
 I want to make sure I am using the right terms first. Please write in an md how are the terms data flow and agentic workflows utilized. You can name the md 01_agentic_data_flows.md.
@@ -37,3 +37,22 @@ I do not understand the inference part. What does it entail. write it down in 07
 
 ### Step 8: MVP
 Let's create and mvp for the agentic data flow that I have in mind. Let's do this by resolving the homework in ref/agents_homework.pdf. In this case the agent is in charge of generating data pipelines. The agent we build should reside in an mvp/folder. An mvp.md file will describe each component, as in "open LLM x", "inference from x", "harness with smolagents", "scaffolding based on data pipeline and reproducibility good practices "config, naming convention, data standards, etc". 
+
+### Step 9: Build the storyline
+Look at slides 3-12 in slides/agentic_data_flows - Google Slides.pdf
+To do so use python to rasterize the pdf slides first:
+
+```
+from pdf2image import convert_from_path
+pages = convert_from_path("input.pdf", dpi=150)
+for i, page in enumerate(pages):
+    page.save(f"slide-{i+1}.png", "PNG")
+```
+
+Then use the knowledge that we put together in the previous steps (which is written in the md's) to write the script for the presentation. Feel free to update story_line.md. I have 10 minutes to present.
+
+### Step 10: improve the storyline
+I got feedback from my teammates and they believe that it is not clear how we are rpoviding a recipe of which decisions need to be made for implementation. We agreed that an improved version, would include some transition slides that contain an implemetnation decision question, which is followed by concepts that are presented. Can you suggest, where to incorporate those transition slides and which questions guide the script?
+
+### Step 11: MVP2 — loosen the guardrail (let the LLM derive the DAG)
+Build an `mvp2/` variant of the agent that removes the *by-construction* guardrail. Instead of `dag.py` computing the exact expected outputs and showing them to the model, the prompt only describes the *pattern* the DAG must follow (the county/state × daily/monthly/yearly lattice plus the monotonic and temporal-before-spatial constraints), and the LLM must derive the product set and the edges itself. `dag.py` stays but is now a *hidden validation oracle* — the model never reads it — so the same file that was scaffold in the MVP becomes pure by-enforcement harness (the consumer changed, so the role flips). Keep `validate()` checking against the true DAG (this is "Option A"). Add a `--no-oracle` flag that drops even that ground truth so `validate()` can only confirm the Snakefile *resolves*, not that it is *correct* — illustrating what happens when leeway is dialed all the way up. This is the D4 ("how much leeway do I give the agent?") contrast for the talk: same task, two points on the agentic spectrum.
