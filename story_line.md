@@ -1,225 +1,396 @@
-# Configuring AI Agents for Data Workflows: A Live Demo From Spec → Validated Pipeline
+# Configuring AI Agents for Data Workflows — Speaker Script
 
-## Outline
+**Format:** Harvard IT Summit · 12-minute talk · slides 3–12 of
+`slides/agentic_data_flows - Google Slides.pdf`, then live demo.
 
-* Understanding Data Flows and Agentic Workflows
-* Stripping apart an Agent’s components
-* LLMs: Pre-training and Post-training
-* LLM serving and Inference
-* Agent = LLM + Harness
-* Scaffolding and Guardrails
-* Demo Agentic Data Flow
+**One-sentence thesis:** *An agent is just `LLM + harness`; building a data flow
+is a short recipe of decisions about that equation — and the decisions, not the
+model, are where your data sovereignty lives.*
 
-## Understanding Data Flows and Agentic Workflows
+**What changed in this version (Step 10).** Teammate feedback: the talk didn't
+read as a *recipe of implementation decisions* — the decisions all piled up at
+the end. Fix: four **decision transition slides** (`D1`–`D4`), each a single
+question, inserted right before the concept block that answers it. Every concept
+block now opens with the decision it serves; slide 12 becomes the recap. Exact
+text for the four new slides is at the bottom of this file.
 
-![Data Flows vs. Agentic Workflows](slides/agentic_data_flows.png)
+**The recipe — the four decisions, in the order a builder actually makes them:**
 
-**The phrase "agentic data flows" sits where two communities meet.** "Data
-flow" belongs to data engineering; "agentic workflow" belongs to AI/LLM
-engineering. To use the phrase precisely, we need both halves.
+1. **D1 — Do I need an agent at all, or is one LLM call enough?**
+2. **D2 — Which model do I build on, and must it run on my hardware?**
+3. **D3 — Do I host the model, the harness, or both — how much of the stack stays in my environment?**
+4. **D4 — Which tools do I expose, and how much leeway do I give the agent?**
 
-**A *data flow*** is the movement of data from a source to a destination
-through one or more transformations. The intelligence lives in the engineers
-who designed it: the pipeline is **deterministic** (same input → same output),
-its topology is a **pre-defined DAG** authored by humans and changed through
-code review, and it is **schema-driven** — data has known structure at every
-stage. In short, a data flow is *a plan that data follows.*
+**Pacing (≈12:00 total).** Times are targets, not scripts to read word-for-word.
+Transition slides are fast — pose the question, click. If you fall behind,
+compress slides 6–7 (open/closed, storage) and 9 (hosting table) — reference,
+not argument.
 
-**An *agentic workflow*** is a process in which one or more LLM-driven agents
-decide what to do next *at runtime* — reason about a goal, choose tools,
-observe results, and adjust. It is **non-deterministic**, **adaptive**, and
-**goal-driven**: you tell it *what* to achieve, not *how*. The intelligence
-lives at runtime, inside the agent. In short, an agentic workflow is *a goal
-that an LLM figures out how to reach.*
+| slide | topic | budget | running |
+|---|---|---|---|
+| 2 | Who we are | 0:40 | 0:40 |
+| 3 | Takeaways + outline | 0:30 | 1:10 |
+| **D1** | **Decision: agent or one call?** | 0:15 | 1:25 |
+| 4 | Agent's anatomy | 1:25 | 2:50 |
+| **D2** | **Decision: which model?** | 0:15 | 3:05 |
+| 5 | Pre / post-training | 0:45 | 3:50 |
+| 6 | Open vs closed weights | 0:25 | 4:15 |
+| 7 | How an LLM is stored | 0:25 | 4:40 |
+| **D3** | **Decision: host the model, harness, or both?** | 0:15 | 4:55 |
+| 8 | Inference & serving | 1:20 | 6:15 |
+| 9 | Who hosts what | 0:50 | 7:05 |
+| **D4** | **Decision: which tools, how much leeway?** | 0:15 | 7:20 |
+| 10 | Harness / scaffolding / skills | 1:05 | 8:25 |
+| 11 | Tools & guardrails | 0:55 | 9:20 |
+| 12 | The recipe, recapped | 1:05 | 10:25 |
+| 13+ | Demo handoff | 1:10 | 11:35 |
 
-These are not opposites — they're two ends of a spectrum, and most production
-systems in 2026 are hybrids. Read the table left to right and you can watch one
-turn into the other: data engineering → AI/LLM engineering, fixed
-transformations → runtime decisions, deterministic → non-deterministic,
-pre-defined DAG → adaptive, schema-driven → goal-driven.
+---
 
-**Our working definition — and the frame for this talk:**
+## Slide 2 — The NSAPH Data Team  *(0:40)*
 
-> An *agentic data flow* is a data pipeline in which one or more LLM-driven
-> agents make runtime decisions about how data is routed, transformed, or
-> acted upon — replacing or augmenting the static DAG a traditional data flow
-> relies on.
+> Who we are. What we do.
 
-Specifically, today we take the strong reading shown in the callout: **the
-agent is in charge.** It decides which data assets to pull, which
-transformations to apply, and which artefacts to produce — *the DAG is
-constructed at runtime by the agent, and the pipeline is whatever the agent
-assembles.* That's what we'll build, live, by the end of the session.
+- We're the data team at NSAPH — we build research data pipelines: environmental
+  and health data, moved from messy sources into clean, reproducible,
+  analysis-ready datasets.
+- That's the lens for this whole talk. When I say "agentic data flow," I don't
+  mean a chatbot — I mean **the work my team does every day, but with an agent
+  driving the pipeline.**
+- Goal for the next twelve minutes: take the anatomy of an agent apart **as a
+  set of decisions you have to make**, then show you one we built.
 
-## Stripping apart an Agent's components
+---
 
-![An Agent's components, layer by layer](slides/key_components.png)
+## Slide 3 — Key Takeaways + Outline  *(0:30)*
 
-**An agent is not one thing — it's a stack of nested layers.** Read the
-diagram from the inside out.
+> Takeaways: (1) understand the anatomy of an AI agent; (2) make implementation
+> decisions when building an agentic workflow.
 
-At the centre is the **LLM — the base model.** By itself it's just a *text
-completion function*: stateless, no loop, no memory between calls, no way to
-read a file or call an API on its own. Powerful, but inert. It can't *do*
-anything in the world.
+- Two things to leave with: **the anatomy of an agent**, and **the decisions you
+  have to make** to build one for a data flow.
+- I'm going to give you those decisions as a **recipe — four questions.** Each
+  time I put a question on the screen, the next few slides are the knowledge you
+  need to answer it.
+- Keep one equation in your head the whole time: **Agent = LLM + harness.**
 
-Wrap it in a **harness — the execution layer** (the red boundary) and it
-comes alive. The harness is "every piece of code, configuration, and
-execution logic that isn't the model itself": the loop that drives *plan →
-act → observe → revise*, plus state and persistence, memory, security and
-governance, observability, and evals. This is the line the slide draws in
-red and the equation on the right: **Agent = LLM + harness.** Everything
-inside that red circle is the agent proper. Notably, the model is the
-*smallest* part — most of the engineering lives in the harness, not the
-weights.
+---
 
-Around that sits the **scaffolding — the domain layer:** what the model
-*sees* on each turn (system prompt, tool descriptions, context, examples).
-This is where your specific task and domain knowledge enter.
+## D1 (transition) — "Do I need an agent at all — or is one LLM call enough?"  *(0:15)*
 
-And reaching across the layers are **tools** (the agent's hands — how it acts
-on the world) and **skills** (modular, pluggable capability packages the
-harness loads on demand). They're drawn straddling the boundaries because
-they're consumed by the harness but described in the scaffold.
+> Single question slide. Insert before slide 4.
 
-The takeaway for the rest of the talk: when we say "configure an agent," we
-are mostly *not* changing the model. We're choosing a harness and writing
-scaffolding around a model someone else trained.
+- First decision, and the cheapest one to get right: **does this job even need an
+  agent?** Most "AI in data science" is *not* an agent — it's one prompt, one
+  answer. You only reach for an agent when the work needs **decisions made at
+  runtime.** Let's see what that machinery actually is.
 
-## LLMs: Pre-training and Post-training
+---
 
-![How an LLM is built and stored](slides/llm.png)
+## Slide 4 — An Agent's Anatomy  *(1:25)*  ⭐ core — *answers D1*
 
-So where does that base model come from? Two stages, both of which write to
-the weights — and which you, building a data flow, almost never perform
-yourself.
+> Nested circles: LLM base model → harness (execution layer) → scaffolding
+> (domain layer). Outer ring: plan → act → observe → revise. Right:
+> **Agent = LLM + harness**.
 
-**Pre-training** builds the *base model*. A massive transformer is trained
-from random weights on **trillions of tokens** (web text, books, code,
-papers). The result is a model that can do exactly one thing: **predict the
-next token given a context.** This step sets the model's *ceiling* —
-reasoning depth, coverage, code competence — and it's the most expensive,
-most concentrated step in the whole stack (frontier labs, tens of thousands
-of GPUs). You don't pre-train a model; you *pick* one.
+- An agent isn't one thing — it's **layers nested around a model**. Read it
+  inside-out.
+- **Centre — the LLM.** By itself it's just a text-completion function:
+  stateless, no loop, no memory, can't read a file or call an API. Powerful, but
+  inert. *(That inert version is the "one LLM call" from D1.)*
+- **Wrap it in a harness** — the execution layer, the red boundary — and it comes
+  alive. The harness is *everything that isn't the model*: the loop that drives
+  **plan → act → observe → revise** until the goal is met, plus state, memory,
+  security, observability. **That loop is the agent; the model alone is not.**
+- **Around that, scaffolding** — the domain layer, the prompt-side stack: what
+  the model *sees* each turn — system prompt, tool descriptions, context,
+  examples. *The plan is informed by the scaffolding.*
+- Reaching across the layers: **tools** (the agent's hands) and **skills**
+  (pluggable capabilities).
+- **A quick way to hold all four in your head:** the **LLM is the brain** (it
+  reasons — but remembers nothing on its own), the **scaffolding is the eyes**
+  (what it sees each turn), the **harness is the body, nervous system, and
+  memory** (drives the loop, holds state, carries out actions), and the **tools
+  are the hands** (act on the world). Note where memory lives — in the body, not
+  the brain. *(Tempting shortcut to resist: "harness = hands." The hands are the
+  tools; the harness is everything that moves them.)*
+- **So the answer to D1:** need a runtime loop of decisions? Build the harness —
+  that's an agent. Don't? You want a single call, and you can skip most of this
+  talk. The model is the *smallest* part either way: **Agent = LLM + harness.**
 
-**Post-training** is the fine-tuning performed *on top of* the base model to
-make it useful and to install its **default behaviour at the weights level**:
+---
 
-- **Instruction / response training** (SFT) — so it follows instructions
-  instead of just continuing text.
-- **Alignment** — RLHF / DPO / Constitutional AI: making it helpful and
-  harmless, teaching it what to refuse.
-- **Reasoning** — training it to think before answering.
+## D2 (transition) — "Which model do I build on — and must it run on my hardware?"  *(0:15)*
 
-Crucial framing for later: post-training changes *how the model behaves by
-default*, baked into the weights — as opposed to the harness and scaffold,
-which shape behaviour *at runtime, from the outside.*
+> Single question slide. Insert before slide 5.
 
-**How is an LLM stored?** The artefact both stages produce is just a folder
-of files — and, importantly, **the format doesn't reveal whether a model is
-pre- or post-trained; only the weight *values* differ:**
+- You've decided you need an agent. Decision two: **which model goes in the
+  centre — and does it have to run on hardware you control?** To answer that you
+  need to know where models come from, and what you're actually choosing between.
 
-| file | holds |
-|---|---|
-| `model.safetensors` | the weights |
-| `config.json` | architecture + hyperparameters |
-| `tokenizer.json` | vocabulary / how text becomes tokens |
+---
 
-That folder is exactly what the inference layer loads — which is where we go
-next.
+## Slide 5 — LLMs: Pre-training and Post-training  *(0:45)*  *— answers D2*
 
-## LLM Serving and Inference
+> Two arrows: Pre-training → Post-training.
 
-![LLM inference, serving, and who calls the endpoint](slides/serving_inference.png)
+- Where does the model come from? Two stages, both write to the weights, and
+  **you do neither** — you *pick* a model someone else trained.
+- **Pre-training** builds the *base model*: a massive transformer trained on
+  trillions of tokens. It learns exactly one skill — **predict the next token.**
+  Sets the ceiling; most expensive step in the stack.
+- **Post-training** fine-tunes that base into something useful: instruction
+  following (SFT), alignment (what it refuses), reasoning — the model's **default
+  behaviour, baked into the weights.**
+- Hold this contrast: post-training shapes behaviour **in the weights**; the
+  harness and scaffold shape behaviour **at runtime, from outside.** Picking a
+  model is picking its defaults.
 
-Two words that get used interchangeably but name different things. Start at
-the **heart of the diagram**.
+---
 
-**Inference** is the *act*: a **GPU + the model**, **tokens in → tokens out**.
-One forward pass. That's the whole of what the model does — everything else on
-this slide is plumbing around it. (Recall it's autoregressive: the model emits
-one token at a time, which is why long answers cost more than long prompts.)
+## Slide 6 — Open vs Closed Weights  *(0:25)*  *— answers D2*
 
-**Serving** is the *infrastructure* that wraps that engine and makes it
-callable. Its defining feature is the **API endpoint** — the single door
-every caller knocks on. The serving layer loads the weights onto the GPU and
-keeps them resident, batches many requests into one forward pass, manages the
-KV cache, and exposes that endpoint (very often an OpenAI-compatible one). If
-inference is the engine firing, serving is the engine mounted in a car with an
-ignition and a throttle.
+> Table: Open (Meta–LLaMA, Mistral, Alibaba–Qwen, Databricks–DBRX) vs Closed
+> (OpenAI GPT-5, Anthropic Claude, Google Gemini).
 
-**The same engine can be served from three places** — and from the caller's
-side they look identical, just a different URL behind the same API:
+- This is the heart of D2. Two families:
+- **Closed weights** — GPT, Claude, Gemini — live behind an API. Highest
+  capability, zero ops, but the weights never leave the vendor.
+- **Open weights** — LLaMA, Mistral, Qwen, DBRX — you can download and run them
+  **on your own hardware.**
+- That's the hinge: **open weights are what let the model run inside your
+  environment instead of someone else's.** Hold that thought — D3 cashes it in.
 
-- **Cloud LLM serving** — a frontier API (Anthropic, OpenAI, Gemini). Highest
-  capability, zero ops, per-token pricing.
-- **On-prem / on-device serving** — open weights on your own GPUs (vLLM, TGI)
-  or a laptop (Ollama, llama.cpp). Data stays local; you run the stack.
-- **Cloud agent serving (LLM + harness)** — a *managed runtime* where the
-  vendor hosts not just the model but the harness too. The endpoint hands you
-  a whole agent, not just a forward pass.
+---
 
-**Now the right side: who calls that endpoint?** Two very different consumers,
-and the distinction is the spine of this whole talk:
+## Slide 7 — How is an LLM stored?  *(0:25)*  *— answers D2*
 
-- **Single-turn calls** — the **LLM-as-a-function** baseline. One prompt, one
-  answer, no loop. This is where most LLM-in-data-science lives today:
-  *text classification, summarization, entity resolution, labeling,* and the
-  close cousin *embeddings / RAG*. No agent required.
-- **A harness** — code that calls the endpoint *in a loop*, with tools and
-  memory, turning the stateless model into an agent.
+> Table: model.safetensors / config.json / tokenizer.json + real safetensors
+> metadata snippet (EleutherAI pythia-70m).
 
-Notice both the harness and the single-turn caller are drawn **on-prem /
-on-device**: they run *your* side of the API, calling *out* to whichever
-serving location you chose. That decoupling sets up the question the slide
-ends on — **where are an agent's LLM and harness hosted?** — which is exactly
-what the next section answers.
+- Quick demystifier so "run it yourself" isn't scary: a trained model is **just a
+  folder of files.** `model.safetensors` = weights; `config.json` =
+  architecture; `tokenizer.json` = how text becomes tokens.
+- Two notes: the format **doesn't tell you** if a model is pre- or post-trained —
+  only the weight *values* differ. And this folder is exactly what the next layer,
+  **serving**, loads onto a GPU.
 
-## Agent = LLM + Harness
+---
 
-> *[Slide sketch — the same `Agent = LLM + harness` boxes drawn twice: ChatGPT
-> on the left (everything inside the vendor's cloud), your data flow on the
-> right (harness pulled back into your environment). To be rendered as a
-> proper slide.]*
+## D3 (transition) — "Do I host the model, the harness, or both?"  *(0:15)*
 
-```
-        CHATGPT (fully managed)                YOUR DATA FLOW (you own the harness)
+> Single question slide. Insert before slide 8.
 
-  ┌─ your device ─┐                       ┌──── your environment ─────────────┐
-  │  thin UI      │                       │  HARNESS  (your code: loop,        │
-  │  (text box)   │                       │  tools, memory, data, creds,       │
-  └───────┬───────┘                       │  audit logs)                       │
-          │ HTTPS                          └───────────────┬───────────────────┘
-  ┌─ OpenAI cloud ─────────────┐                           │ inference call
-  │  HARNESS (loop, tools,      │                           ▼
-  │  memory, scaffolding)       │                  ┌─ cloud / your GPUs ─┐
-  │        │                    │                  │  MODEL SERVING       │
-  │        ▼                    │                  │  (forward pass)      │
-  │  MODEL SERVING (forward pass)│                 └──────────────────────┘
-  └─────────────────────────────┘
-   You control: the prompt.              You control: the harness (+ the data).
-```
+- This is the decision the whole talk is built around, and it's a real lever
+  *you* pull: an agent has two halves — model serving and harness — and you
+  choose **how much of that stack stays in your environment.** Three answers on
+  the menu: host neither, host the harness, or host both. To make the call you
+  need to see how the two halves connect — so let me show you the mechanism, then
+  the menu.
 
-**The same equation, two very different deployments.** An agent is always
-`LLM + harness` — but *who hosts the harness* is the decision that defines
-the architecture.
+---
 
-In **ChatGPT**, everything is the vendor's. The browser or app is just a thin
-client — **it is not the harness.** The loop, the tools (browsing, the code
-sandbox, memory), the scaffolding (OpenAI's hidden system prompt), and the
-model serving all run server-side on OpenAI's cloud. You bring exactly one
-thing: the prompt.
+## Slide 8 — LLM Inference and serving  *(1:20)*  ⭐ core — *the mechanism behind D3 (concept tour)*
 
-In **your data flow**, you pull the harness back into your own environment.
-The harness and the model serving are **decoupled** — the harness runs
-wherever your code runs (a laptop, your server) and simply makes an
-*inference call out* to a serving endpoint. That endpoint can be a frontier
-API in the cloud, open weights on your own GPUs, or even a local model.
+> Heart: GPU + model, tokens in → tokens out. Left: three serving locations.
+> Right: harness vs single-turn calls, both on-prem/on-device.
 
-**Why this is the crux of the talk:** because the two halves separate, the
-sensitive data, the tool credentials, and the audit logs can stay *inside the
-harness, inside your environment* — while only the inference call leaves. The
-model can be remote; the data stays local. That sovereignty is the whole
-reason to build your own harness instead of just using ChatGPT — and it's
-what our MVP demonstrates: a `smolagents` harness running locally, calling
-out only for inference.
+- Two words people blur; they name different things.
+- **Inference** is the *act* — the heart of the diagram: **GPU + model, tokens in
+  → tokens out.** One forward pass. That's all the model ever does.
+- **Serving** is the *infrastructure* around it: loads the weights, keeps them
+  resident, batches requests, exposes **one API endpoint.** Same engine, three
+  places to serve it — **managed cloud API** (Anthropic, OpenAI), **self-hosted**
+  on your GPUs or a laptop (vLLM, Ollama), or an **integrated platform** that
+  hands you a whole agent.
+- **Right side — who calls that endpoint?** Two consumers, and this is the spine:
+  - **Single-turn calls** — the LLM-as-a-function baseline (this was D1's "no").
+    Text classification, summarization, entity resolution, labeling, embeddings,
+    basic RAG. No harness, not an agent.
+  - **A harness** — code that calls the endpoint *in a loop*, with tools and
+    memory. *That's* the agent.
+- The answer to D3 starts here: both callers run **on your side of the API.** The
+  harness and the serving are **decoupled** — so the model can be remote while the
+  harness stays home. Next slide makes that a menu.
+
+---
+
+## Slide 9 — Who hosts the LLM vs the harness?  *(0:50)*  *— answers D3 (the menu)*
+
+> Table: Tool | LLM | Harness — Claude (ChatGPT), Claude Code, AWS Bedrock,
+> Bedrock Agents, Ollama + smolagents.
+
+- Because the halves decouple, **D3 becomes a menu.** Read the table top to
+  bottom — more of the stack moves into *your* environment at each row:
+- **Claude / ChatGPT** — model *and* harness vendor-hosted. You bring the prompt.
+- **Claude Code** — vendor model, but the **harness runs on your machine** —
+  reads *your* files, runs *your* commands.
+- **Bedrock** — model on AWS, harness yours. **Bedrock Agents** — both AWS-managed.
+- **Ollama + smolagents** — **both on your machine.** Nothing leaves.
+- **The answer to D3:** as you go down, the data and credentials follow the
+  harness into your environment. A data flow with sensitive data lives in the
+  lower rows — *that's the lever you pull.*
+
+---
+
+## D4 (transition) — "Which tools do I expose, and how much leeway do I give the agent?"  *(0:15)*
+
+> Single question slide. Insert before slide 10.
+
+- Last decision, and it's where most of your engineering goes: you've got a model
+  and you know where it runs — now **what can the agent actually do, and how
+  tightly do you box it in?** That means looking inside the harness.
+
+---
+
+## Slide 10 — Harness, Scaffolding and Skills  *(1:05)*  *— answers D4*
+
+> Cube (act/plan/revise/observe). Tables: Harness = execution layer;
+> Scaffolding = domain layer. Plus Skills.
+
+- Zoom into the harness — the part you actually build.
+- **Harness = execution layer = runtime stack.** Its jobs: **tool orchestration**
+  (the plumbing of tool calls), **state** (one run) and **memory** (across runs),
+  **observability** (traces of what it did), **evaluation** (scores against
+  success criteria), **governance** (security constraints).
+- **Scaffolding = domain layer = prompt stack** — what the model sees: **tool
+  descriptions** (argument/parameter/workflow specs), **context** (what's
+  included or dropped), **examples** (few-shot).
+- **Skills** — modular, reusable capabilities the agent pulls in at runtime.
+- The half of D4 this answers: **harness = the machinery that runs; scaffolding =
+  the words the model reads.** Next slide is the other half — the tools and the
+  leeway.
+
+---
+
+## Slide 11 — Tools and Guardrails  *(0:55)*  *— answers D4*
+
+> Left: tool types (filesystem, shell/code, web, data/DB, productivity) + "MCP is
+> the protocol." Right: guardrails by enforcement vs by construction.
+
+- **Tools** = how the agent acts: read/write files, run a script or SQL in a
+  sandbox, search the web, query a warehouse, hit Slack or GitHub. **MCP is the
+  *protocol*** — the standard way a harness discovers and connects to them. Speak
+  MCP once, reach a whole ecosystem.
+- **Guardrails** = the "how much leeway" half of D4, two flavours:
+  - **By enforcement** — a runtime check observes an action and **blocks,
+    rewrites, or escalates** it.
+  - **By construction** — you make bad moves *impossible*: schemas, workflow
+    languages, naming conventions. **This is where traditional data tooling does
+    the heavy lifting** — a strict schema is a guardrail you got for free.
+- **The answer to D4:** expose the fewest tools that do the job, and prefer
+  construction over enforcement — the more legible and constrained the
+  environment, the less the agent can go wrong.
+
+---
+
+## Slide 12 — The Recipe, recapped  *(1:05)*  ⭐ bridge to demo
+
+> Re-label this slide from "Implementation Decisions" to **"The Recipe."** Keep
+> the open-source-options table and the two quotes. Re-cast the three original
+> bullet-questions as the four decisions D1–D4, each with the open-source answer.
+
+- That's the whole recipe — the four decisions, and for an *open* build, what you
+  pipe to answer each:
+  - **D1 — agent or one call?** → if agent, an **agent framework (harness)**:
+    LangGraph, LlamaIndex, **Pydantic AI**, **smolagents**, CrewAI, AutoGen.
+  - **D2 — which model?** → open weights you can host (LLaMA, Mistral, Qwen).
+  - **D3 — host the model, harness, or both?** → **serving** you can self-host:
+    vLLM, Ollama, llama.cpp, TGI, SGLang — your GPUs or your laptop.
+  - **D4 — which tools, how much leeway?** → the **MCP** tool ecosystem +
+    guardrails by construction (schemas, workflow languages).
+- Two lines to land before the demo:
+  - *"Agents become useful in proportion to how legible their environment is."*
+  - *"Most of the value in an agentic data flow comes from existing tools used
+    well, not from new agent-specific tooling."*
+- So the job isn't exotic — it's **good data engineering, made legible to an
+  agent.** Here's one where we made all four choices.
+
+---
+
+## Slide 13+ — Demo handoff: Research Data Processing Pipeline  *(1:10)*
+
+> Title: "Practical Mini Example: Research Data Processing Pipeline." Live MVP in
+> `mvp/`. This is the recipe with its four answers chosen.
+
+- The agent's job: given one dataset product as an entry point, **author the
+  `Snakefile`** that aggregates it into the rest of the products — and keep
+  rewriting it until `snakemake --dry-run` says the DAG is correct.
+- Walk it back through the four decisions:
+  - **D1 — agent, yes.** It can't be one call: the agent has to read validator
+    errors and revise — a runtime loop.
+  - **D2 — which model.** Interchangeable behind a LiteLLM call. Default
+    `claude-haiku-4-5`; **swap `--model ollama/...` and the same harness runs on
+    open weights on my laptop.**
+  - **D3 — host which halves.** I host the **harness** — smolagents `CodeAgent`
+    on my machine (slide 9's lower rows) — and let the model be remote. The
+    harness and the data stay home; only the inference call leaves.
+  - **D4 — tools and leeway.** Two tools only — `write_snakefile`, `validate`.
+    The leeway is boxed on both sides of the loop: the **precomputed DAG**
+    (`dag.py`) is predetermined **scaffold** (computed once — no planning loop —
+    so the agent never decides *what* to build, only *how*; a guardrail *by
+    construction*), and **`snakemake --dry-run`** is the **validation loop** the
+    agent must pass each turn (a guardrail *by enforcement*). The agent's only
+    *plan* is the action plan — read the DAG, write the Snakefile, validate.
+    Construction = predetermined; enforcement = in the loop.
+- Watch the loop: write Snakefile → validator rejects → read diagnostic →
+  rewrite. **plan → act → observe → revise**, live. The model never sees the
+  data. Let's run it.
+
+### Optional A/B beat — turning the D4 dial (`mvp2/`)  *(+0:45, if time / for Q&A)*
+
+- Same task, guardrail loosened. In `mvp2/` I delete the precomputed DAG from
+  the prompt and instead describe only the **pattern** (the lattice + the two
+  rules) — the LLM has to **derive the product set itself**. The *what* decision
+  moves from code into the agent.
+- The elegant part: **`dag.py` doesn't change, but its role flips.** In the MVP
+  the model read its output (scaffold); here it's used *only* by the validator
+  (harness). Same file, different consumer — the role follows the consumer.
+- Then one more notch: `--no-oracle` drops the validator's ground truth too. Now
+  `validate()` can only say "the Snakefile *resolves*," not "it's *correct*" —
+  the agent can stop on a valid-but-wrong pipeline and the system won't know.
+- That's the whole D4 dial in three settings: **construction + enforcement
+  (MVP)** → **enforcement only (`mvp2`)** → **neither (`mvp2 --no-oracle`)**.
+  The lesson lands: *leeway you can't verify is leeway you probably don't want.*
+
+---
+
+## NEW SLIDES — exact text to drop into Google Slides
+
+> Four near-empty transition slides. Big centered question = title line; small
+> grey subtitle underneath. Keep them sparse on purpose — they're a beat, not a
+> content slide. Footer to match the deck: `Harvard IT Summit - Agentic Data Flows`.
+
+**D1 — insert before slide 4 (Agent's Anatomy)**
+- Title: **Decision 1 — Do I need an agent at all?**
+- Subtitle: *…or is one LLM call enough? (runtime decisions vs. a single prompt)*
+
+**D2 — insert before slide 5 (Pre/Post-training)**
+- Title: **Decision 2 — Which model do I build on?**
+- Subtitle: *…and must it run on my hardware? (capability vs. control)*
+
+**D3 — insert before slide 8 (Inference and serving)**
+- Title: **Decision 3 — Do I host the model, the harness, or both?**
+- Subtitle: *…how much of the stack stays in my environment?*
+
+**D4 — insert before slide 10 (Harness, Scaffolding and Skills)**
+- Title: **Decision 4 — Which tools, and how much leeway?**
+- Subtitle: *…what can the agent do, and how tightly do I box it in?*
+
+> Optional polish: on slide 12, show all four questions again as a checklist with
+> the demo's answer beside each — it visually closes the loop the four transition
+> slides opened.
+
+---
+
+## Appendix — if asked / if time
+
+- **Why not just use ChatGPT?** In ChatGPT the harness is the vendor's, so your
+  data goes to the vendor (D3, top row). Owning the harness means **sensitive
+  data, credentials, and audit logs stay in your environment; only the inference
+  call leaves** — and with open weights, not even that.
+- **Is single-turn "not real AI"?** It's the right tool for fixed tasks
+  (classification, extraction). Add a harness only when the task needs *runtime
+  decisions* — that's D1, the line between a function call and an agent.
+- **Background reading** lives in `01`–`08` md files; the MVP is in `mvp/`
+  (`README.md`, `agent.py`, `dag.py`, `tools.py`, `validate.py`).
